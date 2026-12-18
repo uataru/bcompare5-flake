@@ -24,7 +24,7 @@ run into a problem.
 ### Run directly
 
 ```bash
-nix run github:W4T4r/bcompare5
+nix run github:uataru/bcompare5-flake
 ```
 
 ### Use only the package
@@ -48,7 +48,7 @@ Add this repository to the `inputs` of your `flake.nix` and load the module:
     home-manager.url = "github:nix-community/home-manager";
 
     bcompare5 = {
-      url = "github:W4T4r/bcompare5";
+      url = "github:uataru/bcompare5-flake";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -96,6 +96,31 @@ nix build .#bcompare5
 ```
 
 `nix develop` provides `nixfmt-rfc-style` for local formatting.
+
+## Releases
+
+Tags follow the full Beyond Compare version, including the build number.
+For example, version `5.2.8.33052` gives `v5.2.8.33052`. Once published,
+you can pin that release with `github:uataru/bcompare5-flake/v5.2.8.33052`.
+
+Update the package version and source hash in `flake.nix`, add any flake
+changes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md), and commit
+the changes. Run these commands on a clean `main` with full history and tags.
+
+```bash
+./scripts/release.sh --dry-run
+./scripts/release.sh
+```
+
+The preview reads the package version with `nix eval`. An existing version
+gets no new tag. Confirming publication checks the remote, runs
+`nix flake check`, builds the package, commits the changelog and creates
+an annotated tag. The script pushes `main` and the tag atomically, then
+creates a GitHub release from the tag notes using an authenticated `gh`.
+
+Use `./scripts/release.sh --local` to stop after creating the local tag.
+To publish that tag or retry a failed push or GitHub release, run
+`./scripts/release.sh --retry` with the tagged commit checked out on `main`.
 
 ## Licensing
 
