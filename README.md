@@ -103,9 +103,16 @@ Tags follow the full Beyond Compare version, including the build number.
 For example, version `5.2.8.33052` gives `v5.2.8.33052`. Once published,
 you can pin that release with `github:uataru/bcompare5-flake/v5.2.8.33052`.
 
-Update the package version and source hash in `flake.nix`, add any flake
-changes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md), and commit
-the changes. Run these commands on a clean `main` with full history and tags.
+Update the package version and source hash in `flake.nix`. Use Conventional
+Commits such as `update(bcompare): package Beyond Compare 5.2.8.33052` or
+`fix(package): restore desktop integration`. Cocogitto (`cog`) checks the
+non-merge commits since the previous tag and groups their subjects in the
+release notes with links to each commit. Only the package version determines
+the tag. Optional migration notes go under `## Unreleased` in
+[CHANGELOG.md](CHANGELOG.md).
+
+With Git, Nix and Cocogitto installed, run these commands on a clean `main`
+with full history and tags.
 
 ```bash
 ./scripts/release.sh --dry-run

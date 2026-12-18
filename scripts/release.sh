@@ -31,6 +31,10 @@ latest_tag() {
 release_notes() {
   printf 'This flake packages Beyond Compare %s for `x86_64-linux`.\n' "$version"
   awk '/^## Unreleased$/ {draft=1; next} /^## / {exit} draft {print}' CHANGELOG.md
+  if [[ -n "$previous" ]]; then
+    cog -q changelog "$previous..$head" |
+      awk '/^## Unreleased/ {next} /^#### / {print ""} NF' || return 1
+  fi
   printf '\nRun this release with `nix run github:%s/%s`.\n' "$repo" "$tag"
   if [[ -n "$previous" ]]; then
     printf '\n[Full diff](https://github.com/%s/compare/%s...%s)\n' "$repo" "$previous" "$tag"
@@ -92,6 +96,8 @@ elif [[ "$tag" == "$previous" ]]; then
 else
   if [[ -n "$previous" ]]; then
     printf '%s\n' "$previous" "$tag" | sort -VC || fail "$tag is older than $previous."
+    git merge-base --is-ancestor "$previous" "$head" || fail "$previous must be an ancestor of HEAD."
+    cog -q check "$previous..$head"
   fi
   [[ $(grep -m1 '^## ' CHANGELOG.md) == '## Unreleased' ]] || fail "Start CHANGELOG.md with an Unreleased section."
   notes=$(release_notes | cat -s)

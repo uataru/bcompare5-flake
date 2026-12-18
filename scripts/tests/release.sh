@@ -15,6 +15,7 @@ git config user.email test@example.org
 git remote add origin "$tmp/remote.git"
 mkdir scripts
 cp "$src/scripts/release.sh" scripts/
+cp "$src/cog.toml" .
 printf '# Changelog\n\n## Unreleased\n\nInitial snapshot.\n' >CHANGELOG.md
 git add .
 git commit -qm "Initial snapshot"
@@ -79,14 +80,26 @@ if FAIL_PUBLISH=1 ./scripts/release.sh --retry <<<y; then exit 1; fi
 ./scripts/release.sh --retry <<<y
 [[ $(git rev-parse "$tag") == "$annotation" && $(cat "$HOME/published") == "$tag" ]]
 
-git commit -q --allow-empty -m 'Update packaging'
+git commit -q --allow-empty -m 'fix(package): restore desktop integration'
+fix=$(git rev-parse HEAD)
 [[ $(./scripts/release.sh --dry-run) == "No release needed."* ]]
 if ./scripts/release.sh --retry <<<y; then exit 1; fi
 if VERSION=5.2.8.33051 ./scripts/release.sh --dry-run; then exit 1; fi
 VERSION=5.2.8.33053
+sed -i '/^## Unreleased$/a\\nMigration notes.' CHANGELOG.md
+git commit -qam "update(bcompare): package Beyond Compare $VERSION"
+preview=$(./scripts/release.sh --dry-run)
+[[ "$preview" == *"Migration notes."* && "$preview" == *"#### Bug Fixes"* ]]
+[[ "$preview" == *"restore desktop integration"* && "$preview" == *"github.com/uataru/bcompare5-flake/commit/$fix"* ]]
+[[ "$preview" == *"#### Updates"* && "$preview" == *"package Beyond Compare $VERSION"* ]]
+[[ "$preview" != *"## Unreleased"* && "$preview" != *"Initial snapshot"* && "$preview" != *"chore(release)"* ]]
 ./scripts/release.sh <<<y
+[[ $(git tag --list "v$VERSION" --format='%(contents)') == "${preview#*$'\n\n'}" ]]
+grep -Fq 'restore desktop integration' CHANGELOG.md
 grep -Fq "compare/$tag...v$VERSION" CHANGELOG.md
 [[ $(grep -c 'Initial snapshot' CHANGELOG.md) == 1 ]]
 [[ $(tail -1 "$HOME/published") == "v$VERSION" ]]
 [[ $(git rev-parse origin/main) == "$(git rev-parse HEAD)" && -z $(git status --porcelain) ]]
+git commit -q --allow-empty -m 'Invalid message'
+if VERSION=5.2.8.33054 ./scripts/release.sh --dry-run; then exit 1; fi
 echo "Release tests passed."

@@ -1,0 +1,12 @@
+ignore_merge_commits = true
+
+[commit_types]
+update = { changelog_title = "Updates" }
+perf = { changelog_title = "Performance" }
+revert = { changelog_title = "Reverts" }
+
+[changelog]
+template = "remote"
+remote = "github.com"
+repository = "bcompare5-flake"
+owner = "uataru"
