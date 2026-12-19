@@ -24,7 +24,7 @@ git push -q origin main
 # Simulate the GitHub identity, but push to the local bare repository.
 git() {
   if [[ "$*" == "remote get-url --push origin" ]]; then
-    echo git@github.com:uataru/bcompare5-flake.git
+    echo https://github.com/uataru/bcompare5-flake
   else
     command git "$@"
   fi
@@ -33,6 +33,7 @@ git() {
 gh() {
   case "$1 $2" in
   "repo view") echo uataru/bcompare5-flake ;;
+  "release list") cat "$HOME/published" ;;
   "release create")
     [[ "$*" == "release create $3 --verify-tag --title $3 --notes-from-tag" ]] || return 1
     [[ -z "${FAIL_PUBLISH:-}" ]] || return 1
@@ -46,7 +47,13 @@ nix() {
   [[ $1 == --extra-experimental-features && $2 == "nix-command flakes" ]] || return 1
   shift 2
   case "$*" in
-  "eval --no-update-lock-file --raw .#packages.x86_64-linux.bcompare5.version") printf '%s' "$VERSION" ;;
+  "eval --no-update-lock-file --raw .#packages.x86_64-linux.bcompare5.version")
+    if [[ -f flake.nix ]]; then
+      sed -nE 's/^ +version = "([^"]+)";/\1/p' flake.nix
+    else
+      printf '%s' "$VERSION"
+    fi
+    ;;
   "flake check --no-update-lock-file") [[ -z "${FAIL_CHECK:-}" ]] ;;
   "build --no-update-lock-file --no-link .#bcompare5")
     echo build >>"$HOME/builds"
@@ -100,6 +107,47 @@ grep -Fq "compare/$tag...v$VERSION" CHANGELOG.md
 [[ $(grep -c 'Initial snapshot' CHANGELOG.md) == 1 ]]
 [[ $(tail -1 "$HOME/published") == "v$VERSION" ]]
 [[ $(git rev-parse origin/main) == "$(git rev-parse HEAD)" && -z $(git status --porcelain) ]]
+
+# Exercise unattended releases with a local remote and simulated upstream.
+curl() {
+  [[ "${!#}" == https://www.scootersoftware.com/kb/linux_install ]] || return 1
+  echo '<a href="/files/bcompare-4.4.7.28397.x86_64.tar.gz">BC4</a>'
+  printf '<a href="/files/bcompare-%s.x86_64.tar.gz">BC5</a>\n' "$UPSTREAM"
+}
+nix-prefetch-url() {
+  [[ "$1" == "https://www.scootersoftware.com/files/bcompare-$UPSTREAM.x86_64.tar.gz" ]] || return 1
+  echo "${PREFETCH_HASH:-$HASH}"
+}
+export -f curl nix-prefetch-url
+export GITHUB_ACTIONS=true GITHUB_REPOSITORY=uataru/bcompare5-flake GITHUB_REF=refs/heads/main
+export UPSTREAM=$VERSION HASH=1nvbk1v6bkj5fbmc0k06cyhvlc6qhzq7ljh1b129s59iyzwz66nw
+sed -E "s/^( +version = )\"[^\"]+\";/\1\"$VERSION\";/; s/^( +sha256 = ).*/\1\"old\";/" "$src/flake.nix" >flake.nix
+git add flake.nix
+git commit -qm 'build: add package'
+git push -q origin main
+base=$(git rev-parse HEAD)
+[[ $(./scripts/release.sh --ci) == "No release needed."* ]]
+if GITHUB_REF=refs/heads/topic ./scripts/release.sh --ci; then exit 1; fi
+if UPSTREAM=6.0.0.40000 ./scripts/release.sh --ci; then exit 1; fi
+if UPSTREAM=5.2.8.33052 ./scripts/release.sh --ci; then exit 1; fi
+UPSTREAM=5.2.9.33054
+if PREFETCH_HASH=invalid ./scripts/release.sh --ci; then exit 1; fi
+[[ $(git rev-parse HEAD) == "$base" && -z $(git status --porcelain) ]]
+if FAIL_BUILD=1 ./scripts/release.sh --ci; then exit 1; fi
+[[ $(git --git-dir="$tmp/remote.git" rev-parse main) == "$base" ]]
+[[ -z $(git tag -l "v$UPSTREAM") ]]
+
+if FAIL_PUBLISH=1 ./scripts/release.sh --ci; then exit 1; fi
+released=$(git --git-dir="$tmp/remote.git" rev-parse "v$UPSTREAM^{}")
+[[ "$released" == "$(git rev-parse HEAD)" && "$released" == "$(git rev-parse origin/main)" ]]
+grep -Fq "sha256 = \"$HASH\";" flake.nix
+grep -Fq "package Beyond Compare $UPSTREAM" CHANGELOG.md
+[[ $(tail -1 "$HOME/published") == "v$VERSION" ]]
+./scripts/release.sh --ci
+./scripts/release.sh --ci
+[[ $(grep -Fxc "v$UPSTREAM" "$HOME/published") == 1 && $(git rev-parse HEAD) == "$released" ]]
+
 git commit -q --allow-empty -m 'Invalid message'
-if VERSION=5.2.8.33054 ./scripts/release.sh --dry-run; then exit 1; fi
+if UPSTREAM=5.2.9.33055 ./scripts/release.sh --ci; then exit 1; fi
+[[ $(git --git-dir="$tmp/remote.git" rev-parse main) == "$released" ]]
 echo "Release tests passed."

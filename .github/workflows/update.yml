@@ -1,0 +1,50 @@
+name: Update Beyond Compare
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: bcompare-release
+  cancel-in-progress: false
+
+jobs:
+  keep-schedule:
+    if: github.repository == 'uataru/bcompare5-flake' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      # Refresh the schedule during long gaps between upstream releases.
+      - name: Keep the scheduled workflow active
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          workflow="repos/$GITHUB_REPOSITORY/actions/workflows/update.yml"
+          state=$(gh api "$workflow" --jq .state)
+          if [[ "$state" == active ]]; then
+            gh api --method PUT "$workflow/enable"
+          fi
+
+  update:
+    if: github.repository == 'uataru/bcompare5-flake' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+      - name: Check for updates and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          nix shell --inputs-from . nixpkgs#cocogitto -c ./scripts/release.sh --ci
